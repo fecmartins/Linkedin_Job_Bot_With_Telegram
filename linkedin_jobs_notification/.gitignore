@@ -9,9 +9,14 @@ wheels/
 # Virtual environments
 .venv
 
-# Secrets and local config — never commit these
+# Secrets — never commit these
 .env
-config.yaml
+
+# Logs / run artifacts
+logs/
+*.lock
+*.db
+*.db-journal
 
 # LinkedIn session files (contain auth cookies)
 *_session.json

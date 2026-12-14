@@ -75,9 +75,17 @@ class TelegramConfig(BaseModel):
     chat_id: str
 
 
+class FilterConfig(BaseModel):
+    """Title filters applied after scraping (keyword search is noisy)."""
+
+    include_titles: list[str] = Field(default_factory=list)
+    exclude_titles: list[str] = Field(default_factory=list)
+
+
 class AppConfig(BaseModel):
     linkedin: LinkedInConfig
     telegram: TelegramConfig
+    filters: FilterConfig = Field(default_factory=FilterConfig)
     searches: list[SearchProfile]
 
     @field_validator("searches")

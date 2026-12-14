@@ -1,0 +1,79 @@
+# LinkedIn Job Bot — nightly Telegram digest
+# Secrets live in .env (gitignored); this file only references them.
+
+linkedin:
+  session_file: linkedin_session.json   # cookies from the one-time manual login
+
+telegram:
+  bot_token: "${TELEGRAM_BOT_TOKEN}"
+  chat_id: "${TELEGRAM_CHAT_ID}"
+
+# Applied after scraping (LinkedIn keyword search also matches descriptions).
+filters:
+  include_titles:
+    - engineer
+    - developer
+    - voip
+    - sip
+    - voice
+    - telephony
+    - webrtc
+    - telecom
+    - unified communications
+    - software
+    - backend
+  exclude_titles:
+    - intern
+    - internship
+    - junior
+    - graduate
+    - trainee
+    - sales
+    - support
+    - pre-sales
+    - presales
+    - solutions engineer
+    - qa
+    - quality assurance
+    - test
+    - frontend
+    - front-end
+    - front end
+    - mobile
+    - ios
+    - android
+    - manager
+    - director
+    - head of
+    - technician
+    - field
+    - customer success
+
+searches:
+  - name: "Senior Software Engineer"
+    keywords: "Senior Software Engineer"
+    location: "Europe"
+    remote: true
+    posted_within_hours: 48
+    limit: 15
+
+  - name: "Senior Backend Engineer"
+    keywords: "Senior Backend Engineer"
+    location: "Europe"
+    remote: true
+    posted_within_hours: 48
+    limit: 10
+
+  - name: "VoIP Engineer"
+    keywords: "VoIP Engineer"
+    location: "Europe"
+    remote: true
+    posted_within_hours: 48
+    limit: 15
+
+  - name: "SIP Engineer"
+    keywords: "SIP Engineer"
+    location: "Europe"
+    remote: true
+    posted_within_hours: 48
+    limit: 10

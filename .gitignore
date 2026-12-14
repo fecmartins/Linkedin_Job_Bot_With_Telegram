@@ -16,9 +16,8 @@ dist/
 *_session.json
 linkedin_session*.json
 
-# Secrets and local config
+# Secrets (config.yaml only references env vars, so it is safe to track)
 .env
-config.yaml
 
 # SQLite databases
 *.db
