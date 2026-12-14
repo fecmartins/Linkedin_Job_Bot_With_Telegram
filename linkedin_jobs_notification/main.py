@@ -229,6 +229,12 @@ async def run(
             await _send_alert(config, SESSION_MISSING_MESSAGE)
         return 2
 
+    # It holds auth cookies: make sure it is not group/world readable.
+    try:
+        session_path.chmod(0o600)
+    except OSError:
+        logger.warning("Could not tighten permissions on %s", session_path)
+
     profiles = list(config.searches)
     if profile_filter:
         needle = profile_filter.strip().lower()

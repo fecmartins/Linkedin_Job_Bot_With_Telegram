@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Optional, Dict, Any
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page, Playwright
@@ -177,6 +178,12 @@ class BrowserManager:
         
         with open(filepath, 'w') as f:
             json.dump(storage_state, f, indent=2)
+
+        # The session file is a bearer credential (cookies): keep it private.
+        try:
+            os.chmod(filepath, 0o600)
+        except OSError:
+            pass
         
         logger.info(f"Session saved to {filepath}")
     
