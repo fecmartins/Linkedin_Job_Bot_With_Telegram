@@ -4,6 +4,7 @@ Job scraper for LinkedIn.
 Extracts job posting information from LinkedIn job pages.
 """
 import logging
+import re
 from typing import Optional
 from playwright.async_api import Page
 
@@ -13,6 +14,21 @@ from ..callbacks import ProgressCallback, SilentCallback
 from .base import BaseScraper
 
 logger = logging.getLogger(__name__)
+
+# The 2026 LinkedIn job page uses hashed CSS classes and has no <h1>.
+# These regexes work across the account's UI language (EN/PT + common EU ones).
+_DATE_SEG_RE = re.compile(
+    r"(?:há\s+\d+\s+\w+|hace\s+\d+\s+\w+|il y a\s+\d+\s+\w+|vor\s+\d+\s+\w+"
+    r"|\d+\s+\w+\s+(?:ago|temu|geleden|fa)|reposted|publicado|publicada"
+    r"|posted[^·•]{0,20})",
+    re.IGNORECASE,
+)
+_APPLICANT_RE = re.compile(
+    r"(?:\d[\d.,]*\s*(?:candidaturas?|candidatos?|applicants?|applied|people clicked"
+    r"|postulantes?|bewerber(?:innen)?|candidats?|candidati|sollicitanten)"
+    r"|early applicant|be an early applicant)",
+    re.IGNORECASE,
+)
 
 
 class JobScraper(BaseScraper):
@@ -99,29 +115,73 @@ class JobScraper(BaseScraper):
         logger.info(f"Successfully scraped job: {job_title}")
         return job
     
+    async def _page_title_parts(self) -> tuple[Optional[str], Optional[str]]:
+        """Parse 'Job Title | Company | LinkedIn' from the browser tab title."""
+        try:
+            doc_title = (await self.page.title()).strip()
+        except Exception:
+            return None, None
+        if not doc_title:
+            return None, None
+        parts = [p.strip() for p in re.split(r"\s+\|\s+", doc_title)]
+        if parts and parts[-1].lower() == "linkedin":
+            parts = parts[:-1]
+        if len(parts) >= 2:
+            return parts[0] or None, parts[1] or None
+        return None, None
+
+    async def _header_lines(self) -> list[str]:
+        """First text lines of the job top card (works with hashed classes)."""
+        try:
+            return await self.page.evaluate(
+                r"""() => {
+                    const main = document.querySelector('main');
+                    if (!main) return [];
+                    return (main.innerText || '').split('\n')
+                        .map(s => s.replace(/\s+/g, ' ').trim())
+                        .filter(Boolean).slice(0, 25);
+                }"""
+            )
+        except Exception:
+            return []
+
+    async def _header_segments(self) -> list[str]:
+        """Split the header line that uses '·' separators (location · date · applicants)."""
+        for line in await self._header_lines():
+            if "·" in line or "•" in line:
+                segments = [s.strip() for s in re.split(r"\s*[·•]\s*", line) if s.strip()]
+                if len(segments) >= 2:
+                    return segments
+        return []
+
     async def _get_job_title(self) -> Optional[str]:
-        """Extract job title from h1 heading."""
+        """Extract the job title: h1 in the old UI, tab title in the new UI."""
         try:
-            title_elem = self.page.locator('h1').first
-            title = await title_elem.inner_text()
-            return title.strip()
-        except:
-            return None
-    
+            h1 = self.page.locator("h1")
+            if await h1.count() > 0:
+                title = (await h1.first.inner_text()).strip()
+                if title:
+                    return title
+        except Exception:
+            pass
+        title, _ = await self._page_title_parts()
+        return title
+
     async def _get_company(self) -> Optional[str]:
-        """Extract company name from company link."""
+        """Extract company name from company link, falling back to the tab title."""
         try:
-            # Find company links that have text (not just images)
             company_links = await self.page.locator('a[href*="/company/"]').all()
             for link in company_links:
-                text = await link.inner_text()
-                text = text.strip()
-                # Skip empty or very short text (likely image-only links)
-                if text and len(text) > 1 and not text.startswith('logo'):
+                try:
+                    text = (await link.inner_text()).strip()
+                except Exception:
+                    continue
+                if text and len(text) > 1 and not text.startswith("logo"):
                     return text
-        except:
+        except Exception:
             pass
-        return None
+        _, company = await self._page_title_parts()
+        return company
     
     async def _get_company_url(self) -> Optional[str]:
         """Extract company LinkedIn URL."""
@@ -140,54 +200,46 @@ class JobScraper(BaseScraper):
         return None
     
     async def _get_location(self) -> Optional[str]:
-        """Extract job location from job details panel."""
-        try:
-            job_panel = self.page.locator('h1').first.locator('xpath=ancestor::*[5]')
-            if await job_panel.count() > 0:
-                text_elements = await job_panel.locator('span, div').all()
-                for elem in text_elements:
-                    text = await elem.inner_text()
-                    if text and (',' in text or 'Remote' in text or 'United States' in text):
-                        text = text.strip()
-                        if len(text) > 3 and len(text) < 100 and not text.startswith('$'):
-                            return text
-        except:
-            pass
+        """Extract job location from the top-card line (localised, classless UI)."""
+        segments = await self._header_segments()
+        for segment in segments:
+            low = segment.lower()
+            if _DATE_SEG_RE.search(segment) or _APPLICANT_RE.search(segment):
+                continue
+            if "," in segment or any(
+                key in low
+                for key in ("remote", "hybrid", "on-site", "onsite", "híbrido", "remoto", "teletrabalho")
+            ):
+                return segment
+        if segments:
+            return segments[0]
+
+        # Fallback: first line that looks like a place and is not chrome UI text.
+        for line in await self._header_lines():
+            low = line.lower()
+            if len(line) < 100 and ("," in line or "remote" in low):
+                if not any(k in low for k in ("candidat", "applicant", "notifica", "vaga")):
+                    return line
         return None
-    
+
     async def _get_posted_date(self) -> Optional[str]:
-        """Extract posted date from job details."""
-        try:
-            text_elements = await self.page.locator('span, div').all()
-            for elem in text_elements:
-                text = await elem.inner_text()
-                if text and ('ago' in text.lower() or 'day' in text.lower() or 'week' in text.lower() or 'hour' in text.lower()):
-                    text = text.strip()
-                    if len(text) < 50:
-                        return text
-        except:
-            pass
+        """Extract the relative posted date (any of EN/PT/ES/FR/DE/IT/NL/PL)."""
+        for line in await self._header_lines():
+            match = _DATE_SEG_RE.search(line)
+            if match:
+                return match.group(0).strip(" ·•")
         return None
-    
+
     async def _get_applicant_count(self) -> Optional[str]:
-        """Extract applicant count from job details."""
-        try:
-            main_content = self.page.locator('main').first
-            if await main_content.count() > 0:
-                text_elements = await main_content.locator('span, div').all()
-                for elem in text_elements:
-                    text = await elem.inner_text()
-                    text = text.strip()
-                    if text and len(text) < 50:
-                        text_lower = text.lower()
-                        if 'applicant' in text_lower or 'people clicked' in text_lower or 'applied' in text_lower:
-                            return text
-        except:
-            pass
+        """Extract applicant count in the account's UI language."""
+        for line in await self._header_lines():
+            match = _APPLICANT_RE.search(line)
+            if match:
+                return match.group(0).strip(" ·•")
         return None
-    
+
     async def _get_description(self) -> Optional[str]:
-        """Extract job description from article or about section."""
+        """Extract the job description (old article layout or the 2026 text layout)."""
         try:
             about_heading = self.page.locator('h2:has-text("About the job")').first
             if await about_heading.count() > 0:
@@ -195,11 +247,34 @@ class JobScraper(BaseScraper):
                 if await article.count() > 0:
                     description = await article.inner_text()
                     return description.strip()
-            
+
             article = self.page.locator('article').first
             if await article.count() > 0:
                 description = await article.inner_text()
                 return description.strip()
-        except:
+        except Exception:
+            pass
+
+        # New UI: take the text after the localised "About the job" heading
+        # and stop before the company section.
+        try:
+            text = await self.page.evaluate(
+                r"""() => {
+                    const main = document.querySelector('main');
+                    if (!main) return null;
+                    const text = main.innerText || '';
+                    const re = /(?:^|\n)\s*(sobre a vaga|about the job|descripci[oó]n del puesto|descripci[oó]n del empleo|acerca del puesto|à propos du poste|a propos du poste|über die stelle|uber die stelle|descrizione del lavoro|over de functie|o stanowisku|om jobbet|o wakacie)\s*\n/i;
+                    const m = text.match(re);
+                    if (!m) return null;
+                    let rest = text.slice(m.index + m[0].length);
+                    const stop = rest.search(/\n\s*(sobre a empresa|about the company|sobre la empresa|à propos de l'entreprise|a propos de l'entreprise|über das unternehmen|uber das unternehmen|set alert|ativar alerta|ative um alerta|vagas semelhantes|similar jobs|mais vagas|more jobs|pessoas que você pode contatar|people you can contact)\b/i);
+                    if (stop > 0) rest = rest.slice(0, stop);
+                    rest = rest.trim();
+                    return rest ? rest.slice(0, 20000) : null;
+                }"""
+            )
+            if text and len(text.strip()) > 50:
+                return text.strip()
+        except Exception:
             pass
         return None

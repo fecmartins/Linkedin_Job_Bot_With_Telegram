@@ -76,8 +76,10 @@ def _format_digest_entries(entries: Sequence[DigestEntry], date_str: Optional[st
     ]
 
     # Group by profile while preserving the order profiles were configured in.
+    # Entries are (profile_name, job) or (profile_name, job, job_id).
     groups: dict[str, List[Job]] = {}
-    for profile_name, job in entries:
+    for entry in entries:
+        profile_name, job = entry[0], entry[1]
         groups.setdefault(profile_name, []).append(job)
 
     for profile_name, jobs in groups.items():
