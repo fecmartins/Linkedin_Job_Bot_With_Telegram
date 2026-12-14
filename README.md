@@ -123,10 +123,10 @@ The other one is a no-op. A lockfile prevents overlapping runs.
 
 | Profile | Keywords | Location | Remote | Last | Limit |
 |---|---|---|---|---|---|
-| Senior Software Engineer | Senior Software Engineer | Europe | yes | 48h | 15 |
-| Senior Backend Engineer | Senior Backend Engineer | Europe | yes | 48h | 10 |
-| VoIP Engineer | VoIP Engineer | Europe | yes | 48h | 15 |
-| SIP Engineer | SIP Engineer | Europe | yes | 48h | 10 |
+| Senior Software Engineer | Senior Software Engineer | Europe | yes | 7 days | 15 |
+| Senior Backend Engineer | Senior Backend Engineer | Europe | yes | 7 days | 10 |
+| VoIP Engineer | VoIP Engineer | Europe | yes | 7 days | 15 |
+| SIP Engineer | SIP Engineer | Europe | yes | 7 days | 10 |
 
 Title filters drop Sales/Support/QA/Frontend/Junior/Manager/Technician roles
 that keyword search lets through. Add or remove profiles freely.

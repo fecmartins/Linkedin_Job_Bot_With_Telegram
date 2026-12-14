@@ -54,26 +54,26 @@ searches:
     keywords: "Senior Software Engineer"
     location: "Europe"
     remote: true
-    posted_within_hours: 48
+    posted_within_hours: 168
     limit: 15
 
   - name: "Senior Backend Engineer"
     keywords: "Senior Backend Engineer"
     location: "Europe"
     remote: true
-    posted_within_hours: 48
+    posted_within_hours: 168
     limit: 10
 
   - name: "VoIP Engineer"
     keywords: "VoIP Engineer"
     location: "Europe"
     remote: true
-    posted_within_hours: 48
+    posted_within_hours: 168
     limit: 15
 
   - name: "SIP Engineer"
     keywords: "SIP Engineer"
     location: "Europe"
     remote: true
-    posted_within_hours: 48
+    posted_within_hours: 168
     limit: 10
